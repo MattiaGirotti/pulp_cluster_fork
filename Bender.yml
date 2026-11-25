@@ -90,11 +90,13 @@ sources:
   - rtl/a_buffer.sv
   - rtl/b_buffer.sv
   - rtl/c_buffer.sv
+  - rtl/c_tile_writer.sv
   - rtl/colID_buffer.sv
   - rtl/row_ptr_buffer.sv
   - rtl/mac_int8.sv
   - rtl/datapath.sv
   - rtl/scheduler.sv
+  - rtl/spmm_tile_controller.sv
   - rtl/streamer.sv
   - rtl/spmm_top.sv
 

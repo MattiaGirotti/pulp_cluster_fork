@@ -1,13 +1,16 @@
 // ============================================================================
-// Parallel CSR scheduler: one independent NNZ pointer per output row/lane.
-// All 16 rows are traversed concurrently; each lane stops at its row_ptr end.
+// Parallel CSR scheduler for a fixed 16-lane engine and a configurable B-K.
+// Each lane computes one output row. Its NNZ cursor and row-pointer values
+// are ROW_PTR_WIDTH bits wide; col_id selects one of NUM_B_ROWS rows in B.
 // ============================================================================
 module scheduler #(
     parameter int unsigned DATA_WIDTH      = 8,
     parameter int unsigned NUM_MACS        = 16,
-    parameter int unsigned NUM_ROWS        = 16,
-    parameter int unsigned TOTAL_NNZ       = 255,
-    parameter int unsigned TOTAL_PTRS      = 17,
+    parameter int unsigned NUM_ROWS        = 16,  // physical lanes / output rows per tile
+    parameter int unsigned NUM_B_ROWS      = 32,  // K dimension resident in B buffer
+    parameter int unsigned TOTAL_NNZ       = 1024, // capacity for the full 32x32 CSR matrix
+    parameter int unsigned TOTAL_PTRS      = 33,
+    parameter int unsigned ROW_PTR_WIDTH   = 16,
     parameter int unsigned DATA_WIDTH_OUT  = 8
 ) (
     input  logic clk_i,
@@ -16,13 +19,13 @@ module scheduler #(
     input  logic start_i,
     output logic done_o,
 
-    input  logic [NUM_ROWS-1:0][7:0] row_ptr_start_i,
-    input  logic [NUM_ROWS-1:0][7:0] row_ptr_end_i,
+    input  logic [NUM_ROWS-1:0][ROW_PTR_WIDTH-1:0] row_ptr_start_i,
+    input  logic [NUM_ROWS-1:0][ROW_PTR_WIDTH-1:0] row_ptr_end_i,
 
-    output logic [NUM_ROWS-1:0][$clog2(TOTAL_NNZ)-1:0] a_read_addr_o,
-    output logic [NUM_ROWS-1:0][$clog2(TOTAL_NNZ)-1:0] col_id_read_addr_o,
+    output logic [NUM_ROWS-1:0][$clog2(TOTAL_NNZ > 1 ? TOTAL_NNZ : 2)-1:0] a_read_addr_o,
+    output logic [NUM_ROWS-1:0][$clog2(TOTAL_NNZ > 1 ? TOTAL_NNZ : 2)-1:0] col_id_read_addr_o,
     input  logic [NUM_ROWS-1:0][DATA_WIDTH-1:0] col_id_i,
-    output logic [NUM_ROWS-1:0][$clog2(NUM_ROWS)-1:0] b_read_row_addr_o,
+    output logic [NUM_ROWS-1:0][$clog2(NUM_B_ROWS > 1 ? NUM_B_ROWS : 2)-1:0] b_read_row_addr_o,
 
     output logic [NUM_ROWS-1:0] dp_in_valid_o,
     input  logic [NUM_ROWS-1:0] dp_in_ready_i,
@@ -34,21 +37,23 @@ module scheduler #(
     output logic c_write_en_o
 );
     localparam int unsigned NNZ_ADDR_W = (TOTAL_NNZ > 1) ? $clog2(TOTAL_NNZ) : 1;
+    localparam int unsigned B_ROW_ADDR_W = (NUM_B_ROWS > 1) ? $clog2(NUM_B_ROWS) : 1;
 
     typedef enum logic [1:0] {IDLE, RUN_LANES, WAIT_OUTPUT} state_e;
     state_e state_q, state_d;
 
-    logic [NUM_ROWS-1:0][7:0] lane_nnz_ptr_q, lane_nnz_ptr_d;
+    logic [NUM_ROWS-1:0][ROW_PTR_WIDTH-1:0] lane_nnz_ptr_q, lane_nnz_ptr_d;
 
     assign dp_init_o = (state_q == IDLE) && start_i;
 
     always_comb begin
         for (int lane = 0; lane < NUM_ROWS; lane++) begin
-            a_read_addr_o[lane]     = (lane_nnz_ptr_q[lane] < TOTAL_NNZ) ? lane_nnz_ptr_q[lane][NNZ_ADDR_W-1:0] : '0;
-            col_id_read_addr_o[lane]= a_read_addr_o[lane];
-            b_read_row_addr_o[lane] = col_id_i[lane][$clog2(NUM_ROWS)-1:0];
-            dp_in_valid_o[lane]    = (state_q == RUN_LANES) &&
-                                     (lane_nnz_ptr_q[lane] < row_ptr_end_i[lane]);
+            a_read_addr_o[lane]      = (lane_nnz_ptr_q[lane] < TOTAL_NNZ)
+                                     ? lane_nnz_ptr_q[lane][NNZ_ADDR_W-1:0] : '0;
+            col_id_read_addr_o[lane] = a_read_addr_o[lane];
+            b_read_row_addr_o[lane]  = col_id_i[lane][B_ROW_ADDR_W-1:0];
+            dp_in_valid_o[lane]     = (state_q == RUN_LANES) &&
+                                      (lane_nnz_ptr_q[lane] < row_ptr_end_i[lane]);
         end
     end
 
@@ -73,7 +78,7 @@ module scheduler #(
             RUN_LANES: begin
                 for (int lane = 0; lane < NUM_ROWS; lane++) begin
                     if (dp_in_valid_o[lane] && dp_in_ready_i[lane])
-                        lane_nnz_ptr_d[lane] = lane_nnz_ptr_q[lane] + 8'd1;
+                        lane_nnz_ptr_d[lane] = lane_nnz_ptr_q[lane] + 1'b1;
                 end
                 if (dp_all_inputs_done_o)
                     state_d = WAIT_OUTPUT;

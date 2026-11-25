@@ -145,9 +145,13 @@ module hwpe_subsystem
     spmm_top #(
     .DATA_WIDTH ( 8 ),          // INT8 data width
     .NUM_MACS   ( 16 ),          // Parallel MAC units
-    .NUM_ROWS   ( 16 ),          // Number of rows
-    .TOTAL_NNZ  ( 255 ),          // Max total non-zero elements
-    .TOTAL_PTRS      ( 17 ),          // Total row pointers
+    .NUM_ROWS   ( 16 ),          // Physical compute lanes / rows per tile
+    .NUM_B_ROWS ( 32 ),          // K dimension resident in the B buffer
+    .MATRIX_ROWS ( 32 ),        // Full matrix M dimension; tiled in RTL
+    .MATRIX_COLS ( 32 ),        // Full matrix N dimension; tiled in RTL
+    .TOTAL_NNZ  ( 1024 ),       // Maximum NNZ in the complete 32x32 CSR matrix
+    .TOTAL_PTRS ( 33 ),         // 32 row pointers plus final boundary
+    .ROW_PTR_WIDTH ( 16 ),       // CSR offsets must represent values up to 1024
     .STREAM_WORD_BIT ( 256 ),         // PULP Streamer word width
     .DATA_WIDTH_OUT  ( 8 ),           // Output precision
     .N_CORES    ( N_CORES ),

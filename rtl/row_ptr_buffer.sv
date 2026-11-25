@@ -1,10 +1,11 @@
 // ============================================================================
 // CSR row-pointer buffer with NUM_READ_PORTS parallel start/end read ports.
-// For 256-bit streaming, all 17 pointers fit in one 32-byte beat.
+// DATA_WIDTH is independently configurable; the 32x32 design stores 33 16-bit
+// pointers in three 256-bit beats.
 // ============================================================================
 module row_ptr_buffer #(
-    parameter int unsigned DATA_WIDTH      = 8,
-    parameter int unsigned TOTAL_PTRS      = 17,
+    parameter int unsigned DATA_WIDTH      = 16,
+    parameter int unsigned TOTAL_PTRS      = 33,
     parameter int unsigned STREAM_WORD_BIT = 256,
     parameter int unsigned NUM_READ_PORTS  = 16,
     parameter bit          USE_LATCHES     = 0

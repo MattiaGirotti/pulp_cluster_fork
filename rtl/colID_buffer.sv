@@ -4,7 +4,7 @@
 // ============================================================================
 module colID_buffer #(
     parameter int unsigned DATA_WIDTH      = 8,
-    parameter int unsigned TOTAL_ID        = 255,
+    parameter int unsigned TOTAL_ID        = 1024,
     parameter int unsigned STREAM_WORD_BIT = 256,
     parameter int unsigned NUM_LANES       = 16,
     parameter bit          USE_LATCHES     = 0
