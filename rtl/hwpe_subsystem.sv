@@ -23,7 +23,10 @@ module hwpe_subsystem
   parameter  int unsigned N_CORES          = 8,
   parameter  int unsigned N_MASTER_PORT    = 9,
   parameter  int unsigned ID_WIDTH         = 8,
-  parameter  hci_package::hci_size_parameter_t HCI_HWPE_SIZE = '0
+  parameter  hci_package::hci_size_parameter_t HCI_HWPE_SIZE = '0,
+  // Change this one value to select a square SpMM matrix of 16, 32, or 64.
+  // The physical compute tile remains fixed at 16 lanes x 16 MACs.
+  parameter  int unsigned SPMM_MATRIX_SIZE = 16
 )
 (
   input  logic                             clk,
@@ -43,6 +46,10 @@ module hwpe_subsystem
   localparam int unsigned AW = HCI_HWPE_SIZE.AW;
   localparam int unsigned EW = HCI_HWPE_SIZE.EW;
   localparam int unsigned EHW = HCI_HWPE_SIZE.EHW;
+
+  localparam int unsigned SPMM_ENGINE_TILE = 16;
+  localparam int unsigned SPMM_MAX_NNZ = SPMM_MATRIX_SIZE * SPMM_MATRIX_SIZE;
+  localparam int unsigned SPMM_TOTAL_PTRS = SPMM_MATRIX_SIZE + 1;
 
   localparam int unsigned N_HWPES = HWPE_CFG.NumHwpes;
   localparam int unsigned HWPE_SEL_BITS = (N_HWPES > 1) ? $clog2(N_HWPES) : 1;
@@ -143,15 +150,15 @@ module hwpe_subsystem
       /////////////
 
     spmm_top #(
-    .DATA_WIDTH ( 8 ),          // INT8 data width
-    .NUM_MACS   ( 16 ),          // Parallel MAC units
-    .NUM_ROWS   ( 16 ),          // Physical compute lanes / rows per tile
-    .NUM_B_ROWS ( 32 ),          // K dimension resident in the B buffer
-    .MATRIX_ROWS ( 32 ),        // Full matrix M dimension; tiled in RTL
-    .MATRIX_COLS ( 32 ),        // Full matrix N dimension; tiled in RTL
-    .TOTAL_NNZ  ( 1024 ),       // Maximum NNZ in the complete 32x32 CSR matrix
-    .TOTAL_PTRS ( 33 ),         // 32 row pointers plus final boundary
-    .ROW_PTR_WIDTH ( 16 ),       // CSR offsets must represent values up to 1024
+    .DATA_WIDTH ( 8 ),
+    .NUM_MACS   ( SPMM_ENGINE_TILE ),
+    .NUM_ROWS   ( SPMM_ENGINE_TILE ),
+    .NUM_B_ROWS ( SPMM_MATRIX_SIZE ),
+    .MATRIX_ROWS ( SPMM_MATRIX_SIZE ),
+    .MATRIX_COLS ( SPMM_MATRIX_SIZE ),
+    .TOTAL_NNZ  ( SPMM_MAX_NNZ ),
+    .TOTAL_PTRS ( SPMM_TOTAL_PTRS ),
+    .ROW_PTR_WIDTH ( 16 ),
     .STREAM_WORD_BIT ( 256 ),         // PULP Streamer word width
     .DATA_WIDTH_OUT  ( 8 ),           // Output precision
     .N_CORES    ( N_CORES ),
@@ -260,5 +267,16 @@ module hwpe_subsystem
     .in     ( tcdm             ),
     .out    ( hwpe_xbar_master )
 );
+
+  initial begin : p_check_spmm_matrix_size
+    if ((SPMM_MATRIX_SIZE != 16) &&
+        (SPMM_MATRIX_SIZE != 32) &&
+        (SPMM_MATRIX_SIZE != 64)) begin
+      $error("This parameterized SpMM delivery supports SPMM_MATRIX_SIZE = 16, 32, or 64");
+    end
+    if ((SPMM_MATRIX_SIZE % SPMM_ENGINE_TILE) != 0) begin
+      $error("SPMM_MATRIX_SIZE must be divisible by the 16x16 engine tile");
+    end
+  end
 
 endmodule

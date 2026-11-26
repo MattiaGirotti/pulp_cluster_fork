@@ -1,7 +1,7 @@
 // ============================================================================
 // CSR row-pointer buffer with NUM_READ_PORTS parallel start/end read ports.
-// DATA_WIDTH is independently configurable; the 32x32 design stores 33 16-bit
-// pointers in three 256-bit beats.
+// DATA_WIDTH is independently configurable. For M rows, the buffer stores
+// M+1 pointers, packed into STREAM_WORD_BIT beats.
 // ============================================================================
 module row_ptr_buffer #(
     parameter int unsigned DATA_WIDTH      = 16,

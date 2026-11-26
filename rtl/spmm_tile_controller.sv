@@ -8,8 +8,9 @@
 //   3) pulses store_start_o and waits for c_tile_writer to finish;
 //   4) advances to the next tile.
 //
-// The default 32x32 configuration with a 16x16 engine executes (0,0), (0,1),
-// (1,0), (1,1), producing one final HWPE completion pulse.
+// With a 16x16 engine, a 16x16 matrix executes one tile, 32x32 executes
+// four tiles, and 64x64 executes sixteen tiles. One final HWPE completion
+// pulse is generated after the entire configured grid has been stored.
 // ============================================================================
 module spmm_tile_controller #(
     parameter int unsigned NUM_M_TILES = 2,

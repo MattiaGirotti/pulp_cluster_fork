@@ -1,6 +1,6 @@
 // ============================================================================
-// SpMM accelerator top: 16 lanes x 16 MACs, full-matrix input loading and a
-// dedicated hardware tile controller.
+// Parametric SpMM accelerator top: fixed 16x16 compute tile, variable full
+// matrix dimensions (multiples of the engine tile dimensions).
 //
 // Data movement is split by responsibility:
 //   - streamer: reads complete row_ptr/B/A/col_id arrays from TCDM once;
@@ -19,11 +19,12 @@ module spmm_top #(
     parameter int unsigned DATA_WIDTH      = 8,
     parameter int unsigned NUM_MACS        = 16,
     parameter int unsigned NUM_ROWS        = 16,
+    // Matrix dimensions: NUM_B_ROWS is K, MATRIX_ROWS is M, MATRIX_COLS is N.
     parameter int unsigned NUM_B_ROWS     = 32,
     parameter int unsigned MATRIX_ROWS    = 32,
     parameter int unsigned MATRIX_COLS    = 32,
-    parameter int unsigned TOTAL_NNZ      = 1024,
-    parameter int unsigned TOTAL_PTRS     = 33,
+    parameter int unsigned TOTAL_NNZ      = MATRIX_ROWS * NUM_B_ROWS,
+    parameter int unsigned TOTAL_PTRS     = MATRIX_ROWS + 1,
     parameter int unsigned ROW_PTR_WIDTH  = 16,
     parameter int unsigned STREAM_WORD_BIT= 256,
     parameter int unsigned DATA_WIDTH_OUT = 8,
@@ -174,8 +175,8 @@ module spmm_top #(
     );
 
     // ---------------------------------------------------------------------
-    // Full-matrix input buffers. B stores all 32 columns; n_tile only changes
-    // the 16-column window presented to the fixed-width datapath.
+    // Full-matrix input buffers. B stores the entire KxN matrix; n_tile only
+    // changes the 16-column window presented to the fixed-width datapath.
     // ---------------------------------------------------------------------
     a_buffer #(
         .DATA_WIDTH(DATA_WIDTH),
@@ -364,13 +365,21 @@ module spmm_top #(
     end
 
     initial begin : p_check_top_parameters
-        if ((MATRIX_ROWS % NUM_ROWS) != 0)
-            $error("MATRIX_ROWS must be divisible by NUM_ROWS");
-        if ((MATRIX_COLS % NUM_MACS) != 0)
-            $error("MATRIX_COLS must be divisible by NUM_MACS");
+        if (NUM_ROWS == 0 || NUM_MACS == 0)
+            $error("The compute tile dimensions must be non-zero");
+        if ((MATRIX_ROWS < NUM_ROWS) || ((MATRIX_ROWS % NUM_ROWS) != 0))
+            $error("MATRIX_ROWS must be a positive multiple of NUM_ROWS");
+        if ((MATRIX_COLS < NUM_MACS) || ((MATRIX_COLS % NUM_MACS) != 0))
+            $error("MATRIX_COLS must be a positive multiple of NUM_MACS");
+        if (NUM_B_ROWS == 0)
+            $error("The B K dimension must be non-zero");
         if (TOTAL_PTRS != MATRIX_ROWS + 1)
             $error("TOTAL_PTRS must equal MATRIX_ROWS + 1");
         if (TOTAL_NNZ < MATRIX_ROWS * NUM_B_ROWS)
-            $error("TOTAL_NNZ must be large enough for a dense CSR matrix");
+            $error("TOTAL_NNZ must be large enough for the selected dense CSR capacity");
+        if (TOTAL_NNZ > ((1 << ROW_PTR_WIDTH) - 1))
+            $error("ROW_PTR_WIDTH cannot represent the maximum NNZ capacity");
+        if (NUM_B_ROWS > (1 << DATA_WIDTH))
+            $error("col_id DATA_WIDTH cannot represent all B row indices");
     end
 endmodule

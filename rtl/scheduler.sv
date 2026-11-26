@@ -8,8 +8,8 @@ module scheduler #(
     parameter int unsigned NUM_MACS        = 16,
     parameter int unsigned NUM_ROWS        = 16,  // physical lanes / output rows per tile
     parameter int unsigned NUM_B_ROWS      = 32,  // K dimension resident in B buffer
-    parameter int unsigned TOTAL_NNZ       = 1024, // capacity for the full 32x32 CSR matrix
-    parameter int unsigned TOTAL_PTRS      = 33,
+    parameter int unsigned TOTAL_NNZ       = 4096, // capacity for the configured full CSR matrix
+    parameter int unsigned TOTAL_PTRS      = 65,
     parameter int unsigned ROW_PTR_WIDTH   = 16,
     parameter int unsigned DATA_WIDTH_OUT  = 8
 ) (

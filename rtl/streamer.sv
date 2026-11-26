@@ -5,18 +5,19 @@
 // corresponding on-chip buffers. It does not know about output tiles, does
 // not start the datapath, and does not write C back to memory.
 //
-// For the 32x32 INT8 configuration with a 256-bit logical transfer:
-//   row_ptr : 33 x uint16_t -> 3 beats
-//   B       : 32 x 32 INT8 -> 32 beats (one complete B row per beat)
+// For an MxK CSR matrix and a KxN INT8 B matrix with 256-bit transfers:
+//   row_ptr : ceil((M+1)*2/32) beats (uint16_t pointers)
+//   B       : ceil(K*N/32) beats (continuous row-major byte stream)
 //   A       : ceil(NNZ/32) beats
 //   col_id  : ceil(NNZ/32) beats
+// The corresponding on-chip buffers handle beat boundaries that cross rows.
 // ============================================================================
 import hci_package::*;
 
 module streamer #(
     parameter int unsigned DATA_WIDTH      = 8,
-    parameter int unsigned TOTAL_NNZ       = 1024,
-    parameter int unsigned TOTAL_PTRS      = 33,
+    parameter int unsigned TOTAL_NNZ       = 4096,
+    parameter int unsigned TOTAL_PTRS      = 65,
     parameter int unsigned ROW_PTR_WIDTH   = 16,
     parameter int unsigned STREAM_WORD_BIT = 256
 ) (
